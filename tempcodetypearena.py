@@ -75,25 +75,39 @@ def make_text(cat, lvl, minlen):
 
 
 # ------------------------------------------------------------------ drawing helpers
+# Cache of fonts already loaded. Key: (size, mono), value: Font object.
 _f = {}
 
 
+# Return a font of the given size, loading it only the first time.
+# mono=True  -> equal-width font (used for the text you type)
+# mono=False -> bold UI font (used for titles, labels, buttons)
 def font(sz, mono=False):
     if (sz, mono) not in _f:
+        # SysFont takes a comma-separated list and uses the first font it finds.
         _f[sz, mono] = pygame.font.SysFont("consolas,couriernew,dejavusansmono,liberationmono,monospace" if mono
                                            else "segoeui,arial,dejavusans,liberationsans", sz, bold=not mono)
     return _f[sz, mono]
 
 
+# Draw text on the screen S and return the rectangle it covers.
+# s: value to show, sz: font size, col: RGB colour, pos: (x, y)
+# anchor: which point of the text is placed at pos ("topleft", "center", ...)
 def txt(s, sz, col, pos, anchor="topleft", mono=False):
+    # render() makes an image of the text; blit() pastes it on the screen.
     img = font(sz, mono).render(str(s), True, col); r = img.get_rect(**{anchor: pos}); S.blit(img, r); return r
 
 
+# Draw a rounded rectangle.
+# r: rectangle, col: colour, rad: corner radius
+# w: 0 fills the shape, above 0 draws an outline of that thickness
 def box(r, col, rad=12, w=0): pygame.draw.rect(S, col, r, w, border_radius=rad)
 
 
+# Choose a readable text colour for background colour c (red, green, blue).
+# The weighted sum estimates brightness: light background -> dark text,
+# dark background -> white text.
 def ink(c): return (15, 15, 20) if 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150 else (255, 255, 255)
-
 
 def graph(r, pts, errs, maxx):
     box(r, C["panel"]); top = max(20, max([p[1] for p in pts] or [0])) * 1.15
