@@ -3,9 +3,10 @@ Requires:  pip install pygame
   1. Typing Test    - words / sentences / paragraphs, 5 levels, timer, WPM + accuracy + graph
   2. Typing Race    - type to drive; your vehicle upgrades Cycle -> Rocket Ship as your WPM grows
   3. Zombie Fighter - endless stickman vs. zombies survival
-Esc returns to the menu.  Colour themes: click the swatches (top-right) on menu / setup / result screens.
+Esc returns to the menu.  F11 = fullscreen.  Colour themes: click the swatches (top-right) on menu / setup / result screens.
 """
 import json, math, random, sys
+from array import array
 from collections import deque
 from pathlib import Path
 import pygame
@@ -72,6 +73,75 @@ def make_text(cat, lvl, minlen):
             if lvl == 5 and i % 5 == 3: ws[i] += random.choice(",.;:!?")
         out.append(" ".join(ws)); n += len(out[-1]) + 1
     return " ".join(out)
+
+
+# ------------------------------------------------------------------ [NEW] window scaling
+# Scenes draw on a 1280 x 720 canvas, which is then scaled to fit the window.
+def view_rect(size):
+    """Largest 16:9 area that fits, centred in the window (black bars around it)."""
+    scale = min(size[0] / W, size[1] / H)
+    view = pygame.Rect(0, 0, max(1, round(W * scale)), max(1, round(H * scale)))
+    view.center = (size[0] // 2, size[1] // 2)
+    return view
+
+
+def to_canvas(pos):
+    """Convert a window position (mouse) into a canvas position."""
+    view = view_rect(pygame.display.get_surface().get_size())
+    return (math.floor((pos[0] - view.x) * W / view.w), math.floor((pos[1] - view.y) * H / view.h))
+
+
+# ------------------------------------------------------------------ [NEW] sound effects
+class Sound:
+    """Short beeps made in code, so no audio files are needed."""
+
+    def __init__(self):
+        self.enabled, self.sounds = True, {}
+        try:
+            pygame.mixer.init(); rate, bits, channels = pygame.mixer.get_init()
+            if bits != -16: return  # the samples below are 16-bit
+            for name, pitch, length in (("click", 660, .05), ("error", 180, .09), ("win", 880, .22)):  # Hz, seconds
+                count, samples = int(rate * length), array("h")
+                for i in range(count):  # sine wave that fades out
+                    value = 8000 * (1 - i / count) * math.sin(2 * math.pi * pitch * i / rate)
+                    samples.extend([int(value)] * channels)
+                self.sounds[name] = pygame.mixer.Sound(buffer=samples.tobytes())
+        except pygame.error:  # no audio device: stay silent
+            pass
+
+    def play(self, name):
+        if self.enabled and name in self.sounds: self.sounds[name].play()
+
+
+# ------------------------------------------------------------------ [NEW] save data
+def default_profile():
+    return {"theme": "Ocean", "sound": True, "unlocked": 1, "best": {"test": 0, "race": 0, "zombie": 0}}
+
+
+def clean_profile(raw):
+    """Default profile updated with the valid values found in raw."""
+    p = default_profile(); raw = raw if isinstance(raw, dict) else {}
+    best = raw.get("best") if isinstance(raw.get("best"), dict) else {}
+    if raw.get("theme") in list(THEMES): p["theme"] = raw["theme"]
+    if isinstance(raw.get("unlocked"), int): p["unlocked"] = max(1, min(5, raw["unlocked"]))
+    p["sound"] = raw.get("sound") is not False
+    p["best"].update({k: v for k, v in best.items() if k in p["best"] and isinstance(v, (int, float))})
+    return p
+
+
+def load_data():
+    """Return {"current": name, "profiles": {name: profile}}. Never crashes."""
+    try:
+        raw = json.loads(SAVE.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict): raise ValueError("not a save file")
+        if "profiles" not in raw:  # old single-player save
+            raw = {"profiles": {"Player 1": raw}}
+        profiles = {n: clean_profile(p) for n, p in raw["profiles"].items()}
+        current = raw.get("current")
+        if current not in list(profiles): current = next(iter(profiles))
+        return {"current": current, "profiles": profiles}
+    except (OSError, ValueError, AttributeError, StopIteration):
+        return {"current": "Player 1", "profiles": {"Player 1": default_profile()}}
 
 
 # ------------------------------------------------------------------ drawing helpers
@@ -216,7 +286,7 @@ class Scene:
 
     def button(s, rect, label, cb, primary=True, size=22):
         r = pygame.Rect(rect); col = C["accent"] if primary else C["panel"]
-        if r.collidepoint(pygame.mouse.get_pos()): col = tuple(min(255, c + 25) for c in col)
+        if r.collidepoint(to_canvas(pygame.mouse.get_pos())): col = tuple(min(255, c + 25) for c in col)
         box(r, col); txt(label, size, ink(col), r.center, "center"); s.btns.append((r, cb))
 
     def pick(s, x, y, labels, key, w=130, unlocked=99):
@@ -229,7 +299,7 @@ class Scene:
 
     def click(s, e):
         for r, cb in s.btns:
-            if r.collidepoint(e.pos): cb(); return
+            if r.collidepoint(e.pos): s.app.sound.play("click"); cb(); return
 
     def key(s, e): pass
     def update(s, dt): pass
@@ -255,7 +325,7 @@ class Menu(Scene):
     def draw(s):
         S.fill(C["bg"]); txt("TYPING ARENA", 70, C["accent"], (W // 2, 70), "center"); txt("Three games. One goal: type faster.", 24, C["dim"], (W // 2, 128), "center")
         for i, (cls, name, lines, k) in enumerate(s.items):
-            r = s.rect(i); hot = r.collidepoint(pygame.mouse.get_pos()); box(r.move(0, -8 if hot else 0), C["panel"]); r = r.move(0, -8 if hot else 0); cx = r.centerx
+            r = s.rect(i); hot = r.collidepoint(to_canvas(pygame.mouse.get_pos())); box(r.move(0, -8 if hot else 0), C["panel"]); r = r.move(0, -8 if hot else 0); cx = r.centerx
             if i == 0:
                 for j, ch in enumerate("ASDF"): kr = pygame.Rect(cx - 104 + j * 54, r.y + 40, 48, 48); lit = int(s.t * 2) % 4 == j; box(kr, C["accent"] if lit else C["bg"], 8); txt(ch, 24, ink(C["accent"] if lit else C["bg"]), kr.center, "center")
                 txt("the quick brown", 24, GOOD, (cx - 105, r.y + 110), mono=True); txt("fox", 24, BAD, (cx + 75, r.y + 110), mono=True)
@@ -265,6 +335,8 @@ class Menu(Scene):
             for j, l in enumerate(lines): txt(l, 18, C["dim"], (cx, r.y + 262 + j * 25), "center")
             b = s.app.save["best"][k]; txt(f"Best: {b} WPM" if i < 2 else f"High score: {b}", 20, C["accent"], (cx, r.bottom - 40), "center")
         txt("Click a game or press 1 / 2 / 3", 18, C["dim"], (W // 2, 625), "center")
+        s.button((30, H - 64, 150, 42), "Settings", lambda: s.app.go(Settings), False, 18)  # [NEW]
+        s.button((195, H - 64, 270, 42), f"Player: {s.app.data['current']}", lambda: s.app.go(Profiles), False, 18)
         s.button((W - 180, H - 64, 150, 42), "Quit", lambda: setattr(s.app, "running", False), False, 18)
 
 
@@ -285,14 +357,14 @@ class TypingTest(Scene):
             if e.key == pygame.K_BACKSPACE: s.ty.back()
             elif e.unicode and e.unicode.isprintable():
                 if s.t0 is None: s.t0 = s.now
-                if s.ty.type(e.unicode, s.now) is False: s.errs.append(s.now - s.t0)
+                if s.ty.type(e.unicode, s.now) is False: s.errs.append(s.now - s.t0); s.app.sound.play("error")
                 if s.ty.done: s.finish()
 
     def finish(s):
         el = max(1.0, min(s.limit, s.now - s.t0)); w = s.ty.wpm(el); s.pts.append((el, w)); sv = s.app.save
         s.res, s.state = dict(wpm=w, acc=s.ty.acc, good=s.ty.good, bad=s.ty.keys - s.ty.good, el=el), "result"
         s.cleared = w >= s.GOAL[s.lvl - 1] and s.ty.acc >= 90
-        if s.cleared: sv["unlocked"] = max(sv["unlocked"], min(5, s.lvl + 1))
+        if s.cleared: sv["unlocked"] = max(sv["unlocked"], min(5, s.lvl + 1)); s.app.sound.play("win")
         sv["best"]["test"] = max(sv["best"]["test"], round(w)); s.app.persist()
 
     def update(s, dt):
@@ -351,7 +423,7 @@ class Race(Scene):
     def key(s, e):
         if e.key == pygame.K_ESCAPE: return s.app.go(Menu)
         if s.state == "race" and e.unicode and e.unicode.isprintable():
-            if s.ty.type(e.unicode, s.now) is False: s.wob = .3
+            if s.ty.type(e.unicode, s.now) is False: s.wob = .3; s.app.sound.play("error")
             if s.ty.done: s.finish()
 
     def finish(s):
@@ -442,7 +514,7 @@ class Zombies(Scene):
         elif z["words"][z["wi"]][z["i"]] != c: z = None
         if z is None:  # wrong key: the nearest zombie lunges, you take damage and lose the combo
             if s.target: s.target["i"] = 0
-            s.target = None; s.hurt(5)
+            s.target = None; s.hurt(5); s.app.sound.play("error")
             if s.z: n = min(s.z, key=lambda q: q["x"]); n["sw"] = 1.0; n["x"] = max(s.PX + 60, n["x"] - 30)
             return
         s.target, s.good = z, s.good + 1; s.stamps.append(s.time); z["i"] += 1; s.atk, s.kind = 1.0, 1 - s.kind
@@ -497,20 +569,110 @@ class Zombies(Scene):
     def menu_btn_zombie(s): s.button((30, 56, 120, 36), "< Menu", lambda: s.app.go(Menu), False, 16)
 
 
+# ------------------------------------------------------------------ [NEW] settings
+class Settings(Scene):
+    themes = False  # this screen has its own theme buttons
+
+    def __init__(self, app): super().__init__(app); self.confirm = False  # True while asking "Reset progress?"
+
+    def key(self, e):
+        if e.key == pygame.K_ESCAPE and self.confirm: self.confirm = False
+        elif e.key == pygame.K_ESCAPE: self.app.go(Menu)
+
+    def reset(self): self.app.reset_progress(); self.confirm = False
+
+    def draw(self):
+        S.fill(C["bg"]); self.menu_btn()
+        txt("Settings", 48, C["text"], (W // 2, 60), "center")
+        txt(f"Player: {self.app.data['current']}", 22, C["dim"], (W // 2, 110), "center")
+        for i, name in enumerate(THEMES):  # 3 theme buttons per row
+            rect = (260 + i % 3 * 260, 180 + i // 3 * 70, 240, 55)
+            self.button(rect, name, lambda n=name: self.app.change_theme(n), name == C["name"])
+        on = self.app.save["sound"]
+        self.button((260, 360, 240, 55), f"Sound: {'ON' if on else 'OFF'}", self.app.toggle_sound, on)
+        self.button((520, 360, 240, 55), "Fullscreen (F11)", self.app.toggle_fullscreen, False)
+        self.button((780, 360, 240, 55), "Switch player", lambda: self.app.go(Profiles), False)
+        self.button((490, 480, 300, 55), "Reset progress", lambda: setattr(self, "confirm", True), False)
+        if self.confirm:
+            self.btns = []  # buttons underneath can no longer be clicked
+            box((340, 210, 600, 300), C["panel"], 20); box((340, 210, 600, 300), BAD, 20, 3)
+            txt("Reset progress?", 40, BAD, (W // 2, 270), "center")
+            txt("Levels and best scores will be erased.", 22, C["text"], (W // 2, 345), "center")
+            self.button((370, 420, 260, 56), "Cancel", lambda: setattr(self, "confirm", False))
+            self.button((650, 420, 260, 56), "Yes, reset", self.reset, False)
+
+
+# ------------------------------------------------------------------ [NEW] player profiles
+class Profiles(Scene):
+    def __init__(self, app): super().__init__(app); self.name, self.message = "", ""
+
+    def key(self, e):
+        if e.key == pygame.K_ESCAPE: self.app.go(Menu)
+        elif e.key == pygame.K_RETURN: self.create()
+        elif e.key == pygame.K_BACKSPACE: self.name = self.name[:-1]
+        elif (e.unicode.isalnum() or e.unicode == " ") and len(self.name) < 12: self.name += e.unicode
+
+    def create(self):
+        name, players = self.name.strip(), self.app.data["profiles"]
+        if not name: self.message = "Type a name first."
+        elif name.lower() in [n.lower() for n in players]: self.message = "That name is already used."
+        elif len(players) >= 5: self.message = "You can have at most 5 players."
+        else:
+            players[name] = default_profile(); self.choose(name)
+
+    def choose(self, name): self.app.select_profile(name); self.app.go(Menu)
+
+    def draw(self):
+        S.fill(C["bg"]); self.menu_btn()
+        txt("Choose Player", 48, C["text"], (W // 2, 60), "center")
+        for i, (name, p) in enumerate(self.app.data["profiles"].items()):
+            self.button((390, 120 + i * 62, 500, 52), f"{name}  -  level {p['unlocked']}",
+                        lambda n=name: self.choose(n), name == self.app.data["current"])
+        txt("New player: type a name, then press Enter", 20, C["dim"], (W // 2, 465), "center")
+        box((390, 490, 500, 52), C["accent"], 12, 2)
+        txt(self.name + "_", 26, C["text"], (406, 516), "midleft", True)
+        txt(self.message, 18, BAD, (W // 2, 570), "center")
+
+
 class App:
     def __init__(s):
         global S
-        pygame.init(); pygame.display.set_caption("Typing Arena"); S = pygame.display.set_mode((W, H)); s.clock, s.running = pygame.time.Clock(), True
-        s.save = {"theme": "Ocean", "unlocked": 1, "best": {"test": 0, "race": 0, "zombie": 0}}
-        try:
-            d = json.loads(SAVE.read_text()); s.save["theme"] = d.get("theme", "Ocean") if d.get("theme") in THEMES else "Ocean"; s.save["unlocked"] = d.get("unlocked", 1); s.save["best"].update(d.get("best", {}))
-        except (OSError, ValueError, AttributeError): pass
-        set_theme(s.save["theme"]); s.go(Menu)
+        pygame.init(); pygame.display.set_caption("Typing Arena"); S = pygame.Surface((W, H)); s.clock, s.running = pygame.time.Clock(), True
+        s.fullscreen, s.size = False, (W, H)  # [NEW] window, sound, profiles
+        pygame.display.set_mode(s.size, pygame.RESIZABLE); s.sound, s.data = Sound(), load_data()
+        s.select_profile(s.data["current"]); s.go(Menu)
 
     def go(s, cls): s.scene = cls(s)
     def persist(s):
-        try: SAVE.write_text(json.dumps(s.save))
+        try: SAVE.write_text(json.dumps(s.data), encoding="utf-8")
         except OSError: pass
+
+    # [NEW] profiles, settings and display
+    def select_profile(self, name):
+        self.data["current"] = name
+        self.save = self.data["profiles"][name]  # games keep using app.save as before
+        set_theme(self.save["theme"]); self.sound.enabled = self.save["sound"]
+        self.persist()
+
+    def reset_progress(self):
+        fresh = default_profile()  # theme and sound choices are kept
+        self.save.update(unlocked=fresh["unlocked"], best=fresh["best"]); self.persist()
+
+    def change_theme(self, name): set_theme(name); self.save["theme"] = name; self.persist()
+
+    def toggle_sound(self): self.save["sound"] = self.sound.enabled = not self.save["sound"]; self.persist()
+
+    def toggle_fullscreen(self):
+        if self.fullscreen: pygame.display.set_mode(self.size, pygame.RESIZABLE)
+        else:
+            self.size = pygame.display.get_surface().get_size()
+            pygame.display.set_mode((0, 0), pygame.FULLSCREEN)  # (0, 0) = monitor size
+        self.fullscreen = not self.fullscreen
+
+    def present(self):
+        window = pygame.display.get_surface(); view = view_rect(window.get_size())
+        window.fill((0, 0, 0)); window.blit(pygame.transform.smoothscale(S, view.size), view)
+        pygame.display.flip()
 
     def swatches(s): return [((W - 30 - (len(THEMES) - 1 - i) * 32, 28), n) for i, n in enumerate(THEMES)]
 
@@ -519,17 +681,19 @@ class App:
             dt = min(s.clock.tick(FPS) / 1000, .05)
             for e in pygame.event.get():
                 if e.type == pygame.QUIT: s.running = False
+                elif e.type == pygame.KEYDOWN and e.key == pygame.K_F11: s.toggle_fullscreen()
                 elif e.type == pygame.KEYDOWN: s.scene.key(e)
                 elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                    hit = [n for (cx, cy), n in s.swatches() if s.scene.themes and (e.pos[0] - cx) ** 2 + (e.pos[1] - cy) ** 2 <= 169]
-                    if hit: set_theme(hit[0]); s.save["theme"] = hit[0]; s.persist()
-                    else: s.scene.click(e)
+                    pos = to_canvas(e.pos)  # [NEW] window position -> canvas position
+                    hit = [n for (cx, cy), n in s.swatches() if s.scene.themes and (pos[0] - cx) ** 2 + (pos[1] - cy) ** 2 <= 169]
+                    if hit: s.change_theme(hit[0])
+                    else: s.scene.click(pygame.event.Event(e.type, pos=pos, button=1))
             sc = s.scene; sc.update(dt); sc.btns = []; sc.draw()
             if sc.themes:
                 for (cx, cy), n in s.swatches():
                     pygame.draw.circle(S, THEMES[n][2], (cx, cy), 11)
                     if n == C["name"]: pygame.draw.circle(S, C["text"], (cx, cy), 14, 2)
-            pygame.display.flip()
+            s.present()
         s.persist(); pygame.quit()
 
 
