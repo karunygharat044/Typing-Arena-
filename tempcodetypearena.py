@@ -148,37 +148,46 @@ def load_data():
 # Cache of fonts already loaded. Key: (size, mono), value: Font object.
 _f = {}
 
+# Font names to try, in order. pygame uses the first one it finds.
+MONO_FONTS = "consolas,couriernew,dejavusansmono,liberationmono,monospace"
+UI_FONTS = "segoeui,arial,dejavusans,liberationsans"
+
 
 # Return a font of the given size, loading it only the first time.
 # mono=True  -> equal-width font (used for the text you type)
 # mono=False -> bold UI font (used for titles, labels, buttons)
 def font(sz, mono=False):
-    if (sz, mono) not in _f:
-        # SysFont takes a comma-separated list and uses the first font it finds.
-        _f[sz, mono] = pygame.font.SysFont("consolas,couriernew,dejavusansmono,liberationmono,monospace" if mono
-                                           else "segoeui,arial,dejavusans,liberationsans", sz, bold=not mono)
-    return _f[sz, mono]
+    key = (sz, mono)
+    if key not in _f:
+        names = MONO_FONTS if mono else UI_FONTS
+        _f[key] = pygame.font.SysFont(names, sz, bold=not mono)
+    return _f[key]
 
 
 # Draw text on the screen S and return the rectangle it covers.
 # s: value to show, sz: font size, col: RGB colour, pos: (x, y)
 # anchor: which point of the text is placed at pos ("topleft", "center", ...)
 def txt(s, sz, col, pos, anchor="topleft", mono=False):
-    # render() makes an image of the text; blit() pastes it on the screen.
-    img = font(sz, mono).render(str(s), True, col); r = img.get_rect(**{anchor: pos}); S.blit(img, r); return r
+    image = font(sz, mono).render(str(s), True, col)  # text -> image
+    rect = image.get_rect(**{anchor: pos})            # position it
+    S.blit(image, rect)                               # paste on screen
+    return rect
 
 
 # Draw a rounded rectangle.
 # r: rectangle, col: colour, rad: corner radius
 # w: 0 fills the shape, above 0 draws an outline of that thickness
-def box(r, col, rad=12, w=0): pygame.draw.rect(S, col, r, w, border_radius=rad)
+def box(r, col, rad=12, w=0):
+    pygame.draw.rect(S, col, r, w, border_radius=rad)
 
 
 # Choose a readable text colour for background colour c (red, green, blue).
-# The weighted sum estimates brightness: light background -> dark text,
-# dark background -> white text.
-def ink(c): return (15, 15, 20) if 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 150 else (255, 255, 255)
-
+def ink(c):
+    red, green, blue = c[0], c[1], c[2]
+    brightness = 0.299 * red + 0.587 * green + 0.114 * blue
+    if brightness > 150:
+        return (15, 15, 20)     # dark text on light background
+    return (255, 255, 255)      # white text on dark background
 def graph(r, pts, errs, maxx):
     box(r, C["panel"]); top = max(20, max([p[1] for p in pts] or [0])) * 1.15
     x0, y0, gw, gh = r.x + 55, r.bottom - 32, r.w - 80, r.h - 60
