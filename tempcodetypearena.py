@@ -618,8 +618,9 @@ class Zombies(Scene):
             s.button((W // 2 - 150, 430, 300, 58), "Fight again (Enter)" if over else "Start fighting (Enter)", s.begin, size=24)
 
     # Small "< Menu" button in the top-left, below the health bar
-   
-  def menu_btn_zombie(s): s.button((30, 56, 120, 36), "< Menu", lambda: s.app.go(Menu), False, 16)
+    def menu_btn_zombie(s): s.button((30, 56, 120, 36), "< Menu", lambda: s.app.go(Menu), False, 16)
+
+
 # ------------------------------------------------------------------ [NEW] settings
 class Settings(Scene):
     themes = False  # this screen has its own theme buttons t
