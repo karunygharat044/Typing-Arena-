@@ -314,14 +314,56 @@ class Scene:
     def update(s, dt): pass
     def draw(s): pass
 
+# ------------------------------------------------------------------ 3D menu renderer
+def proj3d(x, y, z, fov=520, dist=6.5):
+    """Project a 3D point (x, y, z) onto the 1280x720 canvas."""
+    dz = max(0.4, z + dist)
+    s = fov / dz
+    return (int(W // 2 + x * s), int(H // 2 - 40 - y * s)), s
+
+
+def draw_wire_3d(verts, edges, pos, rot, sc, col, w=2):
+    """Rotate, translate, and draw a 3D wireframe mesh."""
+    rx, ry, rz = rot
+    cx, sx = math.cos(rx), math.sin(rx)
+    cy, sy = math.cos(ry), math.sin(ry)
+    cz, sz = math.cos(rz), math.sin(rz)
+    pts = []
+    for vx, vy, vz in verts:
+        vx, vy, vz = vx * sc, vy * sc, vz * sc
+        # Rotate X -> Y -> Z
+        vy, vz = vy * cx - vz * sx, vy * sx + vz * cx
+        vx, vz = vx * cy + vz * sy, -vx * sy + vz * cy
+        vx, vy = vx * cz - vy * sz, vx * sz + vy * cz
+        pts.append(proj3d(vx + pos[0], vy + pos[1], vz + pos[2])[0])
+    for a, b in edges:
+        pygame.draw.line(S, col, pts[a], pts[b], w)
+
+
+CUBE_V = [(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]
+CUBE_E = [(0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4), (0, 4), (1, 5), (2, 6), (3, 7)]
+PYR_V = [(0, 1.3, 0), (-1, -0.9, -1), (1, -0.9, -1), (1, -0.9, 1), (-1, -0.9, 1)]
+PYR_E = [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (2, 3), (3, 4), (4, 1)]
+OCT_V = [(0, 1.35, 0), (0, -1.35, 0), (-1.1, 0, 0), (1.1, 0, 0), (0, 0, -1.1), (0, 0, 1.1)]
+OCT_E = [(0, 2), (0, 3), (0, 4), (0, 5), (1, 2), (1, 3), (1, 4), (1, 5), (2, 4), (4, 3), (3, 5), (5, 2)]
 
 class Menu(Scene):
-    def __init__(s, app): super().__init__(app); s.t = 0.0; s.items = [(TypingTest, "Typing Test", ["Words, sentences, paragraphs", "5 levels with timers", "WPM, accuracy and graph"], "test"),
-        (Race, "Typing Race", ["Race 4 rivals, 4 difficulties", "Faster typing = faster car", "Cycle to Rocket Ship"], "race"), (Zombies, "Zombie Fighter", ["Endless survival", "Type words to smash zombies", "Giants appear later"], "zombie")]
+    def __init__(s, app):
+        super().__init__(app); s.t = 0.0; s.sel = 0
+        s.items = [
+            (TypingTest, "Typing Test", ["Words, sentences, paragraphs", "5 levels with timers", "WPM, accuracy and graph"], "test"),
+            (Race, "Typing Race", ["Race 4 rivals, 4 difficulties", "Faster typing = faster car", "Cycle to Rocket Ship"], "race"),
+            (Zombies, "Zombie Fighter", ["Endless survival", "Type words to smash zombies", "Giants appear later"], "zombie")
+        ]
+        s.stars = [(random.uniform(-14, 14), random.uniform(-2, 8), random.uniform(0, 18)) for _ in range(45)]
 
-    def rect(s, i): return pygame.Rect(60 + i * 400, 180, 360, 400)
+    def rect(s, i): return pygame.Rect(60 + i * 400, 195, 360, 390)
+
     def key(s, e):
         if e.key in (pygame.K_1, pygame.K_2, pygame.K_3): s.app.go(s.items[e.key - pygame.K_1][0])
+        elif e.key == pygame.K_LEFT: s.sel = (s.sel - 1) % 3
+        elif e.key == pygame.K_RIGHT: s.sel = (s.sel + 1) % 3
+        elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER): s.app.go(s.items[s.sel][0])
         elif e.key == pygame.K_ESCAPE: s.app.running = False
 
     def click(s, e):
@@ -331,24 +373,61 @@ class Menu(Scene):
 
     def update(s, dt): s.t += dt
 
+    def draw_3d_backdrop(s):
+        S.fill(C["bg"])
+        grid_col = tuple(max(15, min(255, (a + b) // 2)) for a, b in zip(C["bg"], C["accent"]))
+        # 1. Moving 3D perspective floor grid
+        z_off = (s.t * 2.5) % 1.5
+        for gz in range(16):
+            z = gz * 1.5 - z_off
+            p1, _ = proj3d(-16, -2.5, z)
+            p2, _ = proj3d(16, -2.5, z)
+            pygame.draw.line(S, grid_col, p1, p2, 1)
+        for gx in range(-14, 15, 2):
+            p1, _ = proj3d(gx, -2.5, -1)
+            p2, _ = proj3d(gx, -2.5, 22)
+            pygame.draw.line(S, grid_col, p1, p2, 1)
+        # 2. Floating 3D depth particles
+        for sx, sy, sz in s.stars:
+            z = (sz - s.t * 1.8) % 18
+            pt, sc = proj3d(sx, sy, z)
+            pygame.draw.circle(S, C["accent"], pt, max(1, min(4, int(sc * 0.03))))
+
     def draw(s):
-        S.fill(C["bg"]); txt("TYPING ARENA", 70, C["accent"], (W // 2, 70), "center"); txt("Three games. One goal: type faster.", 24, C["dim"], (W // 2, 128), "center")
+        s.draw_3d_backdrop()
+        txt("TYPING ARENA", 70, C["accent"], (W // 2, 65), "center")
+        txt("Three games. One goal: type faster.", 24, C["dim"], (W // 2, 122), "center")
+        mp = to_canvas(pygame.mouse.get_pos())
+        meshes = [(CUBE_V, CUBE_E), (PYR_V, PYR_E), (OCT_V, OCT_E)]
+
         for i, (cls, name, lines, k) in enumerate(s.items):
-            r = s.rect(i); hot = r.collidepoint(to_canvas(pygame.mouse.get_pos())); box(r.move(0, -8 if hot else 0), C["panel"]); r = r.move(0, -8 if hot else 0); cx = r.centerx
-            if i == 0:
-                for j, ch in enumerate("ASDF"): kr = pygame.Rect(cx - 104 + j * 54, r.y + 40, 48, 48); lit = int(s.t * 2) % 4 == j; box(kr, C["accent"] if lit else C["bg"], 8); txt(ch, 24, ink(C["accent"] if lit else C["bg"]), kr.center, "center")
-                txt("the quick brown", 24, GOOD, (cx - 105, r.y + 110), mono=True); txt("fox", 24, BAD, (cx + 75, r.y + 110), mono=True)
-            elif i == 1: S.blit(vehicle(int(s.t * .8) % 8, C["accent"], s.t), (cx - 70, r.y + 40))
-            else: figure(cx - 60, r.y + 150, s.t * 6, 1, 1.2, (s.t * 2) % 1, int(s.t) % 2); figure(cx + 70, r.y + 150, s.t * 6, -1, 1.2, 0, 0, True)
-            txt(f"{i + 1}. {name}", 32, C["text"], (cx, r.y + 215), "center")
-            for j, l in enumerate(lines): txt(l, 18, C["dim"], (cx, r.y + 262 + j * 25), "center")
-            b = s.app.save["best"][k]; txt(f"Best: {b} WPM" if i < 2 else f"High score: {b}", 20, C["accent"], (cx, r.bottom - 40), "center")
-        txt("Click a game or press 1 / 2 / 3", 18, C["dim"], (W // 2, 625), "center")
-        s.button((30, H - 64, 150, 42), "Settings", lambda: s.app.go(Settings), False, 18)  # [NEW]
+            r = s.rect(i)
+            if r.collidepoint(mp): s.sel = i
+            hot = (i == s.sel)
+            r = r.move(0, -10 if hot else 0)
+            cx = r.centerx
+
+            # Card panel + glowing 3D accent border when active
+            box(r, C["panel"], 14)
+            if hot: box(r, C["accent"], 14, 2)
+
+            # Floating 3D rotating object above each card
+            verts, edges = meshes[i]
+            bob = math.sin(s.t * 3 + i) * 0.14
+            draw_wire_3d(verts, edges, ((i - 1) * 4.5, 1.35 + bob, 0.2),
+                         (s.t * 0.9, s.t * (1.7 if hot else 0.9), s.t * 0.5),
+                         0.82 if hot else 0.65, C["accent"] if hot else C["dim"], 2)
+
+            txt(f"{i + 1}. {name}", 32, C["text"], (cx, r.y + 185), "center")
+            for j, l in enumerate(lines):
+                txt(l, 18, C["dim"], (cx, r.y + 235 + j * 26), "center")
+            b = s.app.save["best"][k]
+            txt(f"Best: {b} WPM" if i < 2 else f"High score: {b}", 20, C["accent"], (cx, r.bottom - 38), "center")
+
+        txt("Click a game, use Left/Right + Enter, or press 1 / 2 / 3", 18, C["dim"], (W // 2, 625), "center")
+        s.button((30, H - 64, 150, 42), "Settings", lambda: s.app.go(Settings), False, 18)
         s.button((195, H - 64, 270, 42), f"Player: {s.app.data['current']}", lambda: s.app.go(Profiles), False, 18)
         s.button((W - 180, H - 64, 150, 42), "Quit", lambda: setattr(s.app, "running", False), False, 18)
-
-
 class TypingTest(Scene):
     themes = property(lambda s: s.state != "play")
     GOAL, INFO = [15, 25, 35, 45, 60], ["Simple lowercase text", "Capitals and full stops", "Longer words", "Numbers appear", "Long, mixed, punctuated text"]
