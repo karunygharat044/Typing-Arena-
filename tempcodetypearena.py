@@ -337,7 +337,7 @@ class Menu(Scene):
             r = s.rect(i); hot = r.collidepoint(to_canvas(pygame.mouse.get_pos())); box(r.move(0, -8 if hot else 0), C["panel"]); r = r.move(0, -8 if hot else 0); cx = r.centerx
             if i == 0:
                 for j, ch in enumerate("ASDF"): kr = pygame.Rect(cx - 104 + j * 54, r.y + 40, 48, 48); lit = int(s.t * 2) % 4 == j; box(kr, C["accent"] if lit else C["bg"], 8); txt(ch, 24, ink(C["accent"] if lit else C["bg"]), kr.center, "center")
-                txt("the quick brown", 24, GOOD, (cx - 105, r.y + 110), mono=True); txt("fox", 24, BAD, (cx + 75, r.y + 110), mono=True)
+                txt("the quick brown", 24, GOOD, (cx - 125, r.y + 110), mono=True); txt("fox", 24, BAD, (cx + 85, r.y + 110), mono=True)
             elif i == 1: S.blit(vehicle(int(s.t * .8) % 8, C["accent"], s.t), (cx - 70, r.y + 40))
             else: figure(cx - 60, r.y + 150, s.t * 6, 1, 1.2, (s.t * 2) % 1, int(s.t) % 2); figure(cx + 70, r.y + 150, s.t * 6, -1, 1.2, 0, 0, True)
             txt(f"{i + 1}. {name}", 32, C["text"], (cx, r.y + 215), "center")
