@@ -483,16 +483,26 @@ class Race(Scene):
 
 
 class Zombies(Scene):
+    # Zombie Fighter game scene: endless survival, type words to smash zombies.
+    # GY = ground y position, PX = player's x position
     themes, GY, PX = False, 600, 230
 
     def __init__(s, app): super().__init__(app); s.state, s.t = "intro", 0.0; s.reset()
 
     def reset(s):
+        # Start a fresh game. In order: zombie list, blood particles, hp, score,
+        # kills, combo, survival time, spawn timer, current target, attack animation,
+        # attack kind (punch/kick), red flash, keys pressed, correct keys, timestamps for WPM
         s.z, s.blood, s.hp, s.score, s.kills, s.combo, s.time, s.spawn, s.target, s.atk, s.kind, s.flash, s.keys, s.good, s.stamps = [], [], 100.0, 0, 0, 0, 0.0, 1.0, None, 0.0, 0, 0.0, 0, 0, deque()
 
+    # Reset everything and switch to the "play" state
     def begin(s): s.reset(); s.state = "play"
 
     def word(s, lo, hi):
+        # Pick a random word of length lo..hi.
+        # "used" = first letters of words already on screen.
+        # Try up to 30 times to find a word with a new first letter,
+        # so one key press targets exactly one zombie.
         used = {z["words"][z["wi"]][0] for z in s.z}; pool = [w for w in WORDS if lo <= len(w) <= hi]
         for _ in range(30):
             w = random.choice(pool)
@@ -500,25 +510,41 @@ class Zombies(Scene):
         return random.choice(pool)
 
     def do_spawn(s):
+        # hi = max word length, grows by 1 every 25 seconds (cap 9)
+        # big = giant zombie, only after 6 kills, chance grows with kills (max 35%)
         hi = min(9, 4 + int(s.time // 25)); big = s.kills >= 6 and random.random() < min(.35, .08 + s.kills * .01)
+        # Giant has 3 to 6 long words, a normal zombie has 1 word
         ws = [s.word(5, 10) for _ in range(random.randint(3, min(6, 3 + s.kills // 15)))] if big else [s.word(3, hi)]
+        # x = starts off-screen on the right, words = list of words, wi = current word index,
+        # i = letters typed so far, hp/mx = words left / total words, sc = size (giant 1.6),
+        # spd = walking speed (grows with time, giants slower), cd = attack cooldown,
+        # sw = lunge animation, ph = random animation phase
         s.z.append(dict(x=W + 60, words=ws, wi=0, i=0, hp=len(ws), mx=len(ws), sc=1.6 if big else 1.0, spd=(38 + min(60, s.time * .6)) * (.55 if big else 1), cd=0.0, sw=0.0, ph=random.random() * 6))
 
     def blood_at(s, x, y, n, big=1.0):
+        # Make n blood particles at (x, y) flying upward in random directions.
+        # Each particle: [x, y, speed x, speed y, life time, size]. "big" = stronger spray
         for _ in range(n): a = random.uniform(-math.pi, 0); v = random.uniform(80, 380) * big; s.blood.append([x, y, math.cos(a) * v, math.sin(a) * v, random.uniform(.8, 1.6), random.randint(2, 5)])
 
     def hurt(s, d):
+        # Player loses d hp, screen flashes red, combo resets
         s.hp -= d; s.flash, s.combo = .35, 0
         if s.hp <= 0 and s.state == "play":
+            # Game over: check for a new high score and save it
             s.state = "over"; b = s.app.save["best"]; s.new_best = s.score > b["zombie"]; b["zombie"] = max(b["zombie"], s.score); s.app.persist()
 
     def key(s, e):
+        # Esc goes back to the menu
         if e.key == pygame.K_ESCAPE: return s.app.go(Menu)
+        # Enter/Space starts the game from the intro, Enter restarts after game over
         if s.state == "intro" and e.key in (pygame.K_RETURN, pygame.K_SPACE): return s.begin()
         if s.state == "over" and e.key == pygame.K_RETURN: return s.begin()
+        # Ignore everything except printable keys while playing
         if s.state != "play" or not (e.unicode and e.unicode.isprintable()): return
+        # c = key pressed, z = zombie we are already typing on (if it is still alive)
         c = e.unicode; s.keys += 1; z = s.target if s.target in s.z else None; s.target = z
         if z is None:
+            # No target yet: pick the nearest zombie whose word starts with this key
             cand = [q for q in s.z if q["words"][q["wi"]][0] == c]; z = min(cand, key=lambda q: q["x"]) if cand else None
         elif z["words"][z["wi"]][z["i"]] != c: z = None
         if z is None:  # wrong key: the nearest zombie lunges, you take damage and lose the combo
@@ -526,47 +552,63 @@ class Zombies(Scene):
             s.target = None; s.hurt(5); s.app.sound.play("error")
             if s.z: n = min(s.z, key=lambda q: q["x"]); n["sw"] = 1.0; n["x"] = max(s.PX + 60, n["x"] - 30)
             return
+        # Correct key: move to the next letter, attack animation (punch/kick alternate), small blood
         s.target, s.good = z, s.good + 1; s.stamps.append(s.time); z["i"] += 1; s.atk, s.kind = 1.0, 1 - s.kind
         s.blood_at(z["x"], s.GY - 60 * z["sc"], 3)
+        # Word finished: zombie loses 1 hp and moves to its next word
         if z["i"] >= len(z["words"][z["wi"]]):
             z["wi"], z["i"], z["hp"], s.target = z["wi"] + 1, 0, z["hp"] - 1, None
             if z["hp"] <= 0:
+                # Zombie dead: remove it, add kill, combo and score, big blood splash
                 s.z.remove(z); s.kills += 1; s.combo += 1; s.score += 10 * z["mx"] * (1 + s.combo // 5); s.blood_at(z["x"], s.GY - 50 * z["sc"], 70 if z["mx"] > 1 else 40, 1.4)
             else: z["x"] += 45; s.blood_at(z["x"], s.GY - 60 * z["sc"], 18, 1.2)
 
     def update(s, dt):
+        # Run every frame. dt = seconds since the last frame.
+        # Red flash and attack animation fade out
         s.t += dt; s.flash, s.atk = max(0, s.flash - dt), max(0, s.atk - dt * 5)
+        # Blood particles: shorten life, fall with gravity until they hit the ground
         for b in s.blood:
             b[4] -= dt
             if b[1] < s.GY: b[3] += 900 * dt; b[0] += b[2] * dt; b[1] = min(s.GY, b[1] + b[3] * dt)
+        # Remove particles whose life is over
         s.blood = [b for b in s.blood if b[4] > 0]
         if s.state != "play": return
+        # Spawn a new zombie when the timer runs out; spawning gets faster over time
         s.time += dt; s.spawn -= dt
         if s.spawn <= 0: s.do_spawn(); s.spawn = max(.9, 2.8 - s.time * .025)
         for z in s.z:
             z["sw"] = max(0, z["sw"] - dt * 3)
+            # Walk towards the player; once close, attack every 1 second
             if z["x"] > s.PX + 55 * z["sc"]: z["x"] -= z["spd"] * dt
             else:
                 z["cd"] -= dt
                 if z["cd"] <= 0: z["cd"] = 1.0; z["sw"] = 1.0; s.hurt(15 if z["sc"] > 1 else 8)
 
     def draw(s):
+        # Sky, moon, stars and ground
         S.fill((14, 12, 28)); GY = s.GY; pygame.draw.circle(S, (230, 230, 210), (1050, 110), 40)
         for i in range(40): pygame.draw.circle(S, (150, 150, 180), ((i * 337) % W, (i * 91) % 300), 1)
         pygame.draw.rect(S, (30, 38, 30), (0, GY, W, H - GY))
+        # Each zombie: stick figure, word box above it (typed part green), hp bars
         for z in s.z:
             figure(z["x"], GY, s.t * 6 + z["ph"], -1, z["sc"], 1 - z["sw"] if z["sw"] > 0 else 0, 0, True); w = z["words"][z["wi"]]; f = font(24, True); wd = f.size(w)[0]
             r = pygame.Rect(z["x"] - wd / 2 - 10, GY - 120 * z["sc"] - 20, wd + 20, 34); box(r, (20, 20, 30)); box(r, C["accent"] if z is s.target else (90, 90, 110), 8, 2)
             txt(w[:z["i"]], 24, GOOD, (r.x + 10, r.y + 4), mono=True); txt(w[z["i"]:], 24, (240, 240, 245), (r.x + 10 + f.size(w[:z["i"]])[0], r.y + 4), mono=True)
             for k in range(z["hp"]): pygame.draw.rect(S, BAD, (r.x + k * 14, r.y - 10, 11, 6))
+        # The player (stands still, runs only when dead), then blood particles
         figure(s.PX, GY, s.t * 6 if s.state == "over" else s.t * 2, 1, 1.0, 1 - s.atk if s.atk > 0 else 0, s.kind)
         for b in s.blood: pygame.draw.circle(S, (170, 20, 25), (b[0], b[1]), b[5])
+        # Red flash over the whole screen when hurt
         if s.flash > 0: fl = pygame.Surface((W, H)); fl.fill((200, 0, 0)); fl.set_alpha(int(150 * s.flash / .35)); S.blit(fl, (0, 0))
+        # WPM over the last 8 seconds: drop old key timestamps
         el = max(1.0, min(8.0, s.time))
         while s.stamps and s.stamps[0] < s.time - 8: s.stamps.popleft()
+        # HUD: health bar, score, kills, combo, WPM
         box((30, 20, 300, 24), (50, 20, 25), 8); box((30, 20, 300 * max(0, s.hp) / 100, 24), BAD, 8); txt("HEALTH", 16, (255, 255, 255), (40, 23))
         txt(f"Score {s.score}", 28, (255, 255, 255), (360, 16)); txt(f"Kills {s.kills}   Combo x{s.combo}   {len(s.stamps) / 5 * 60 / el:0.0f} WPM", 20, (200, 200, 220), (360, 52))
         s.menu_btn_zombie()
+        # Intro / game over popup
         if s.state in ("intro", "over"):
             dim = pygame.Surface((W, H)); dim.set_alpha(170); S.blit(dim, (0, 0)); box((340, 170, 600, 360), C["panel"], 20); over = s.state == "over"
             txt("YOU DIED" if over else "Zombie Fighter", 52, BAD if over else C["accent"], (W // 2, 225), "center")
@@ -575,12 +617,12 @@ class Zombies(Scene):
             for i, l in enumerate(lines): txt(l, 22, C["text"], (W // 2, 290 + i * 38), "center")
             s.button((W // 2 - 150, 430, 300, 58), "Fight again (Enter)" if over else "Start fighting (Enter)", s.begin, size=24)
 
-    def menu_btn_zombie(s): s.button((30, 56, 120, 36), "< Menu", lambda: s.app.go(Menu), False, 16)
-
-
+    # Small "< Menu" button in the top-left, below the health bar
+   
+  def menu_btn_zombie(s): s.button((30, 56, 120, 36), "< Menu", lambda: s.app.go(Menu), False, 16)
 # ------------------------------------------------------------------ [NEW] settings
 class Settings(Scene):
-    themes = False  # this screen has its own theme buttons
+    themes = False  # this screen has its own theme buttons t
 
     def __init__(self, app): super().__init__(app); self.confirm = False  # True while asking "Reset progress?"
 
