@@ -316,12 +316,17 @@ class Scene:
 
 
 class Menu(Scene):
-    def __init__(s, app): super().__init__(app); s.t = 0.0; s.items = [(TypingTest, "Typing Test", ["Words, sentences, paragraphs", "5 levels with timers", "WPM, accuracy and graph"], "test"),
-        (Race, "Typing Race", ["Race 4 rivals, 4 difficulties", "Faster typing = faster car", "Cycle to Rocket Ship"], "race"), (Zombies, "Zombie Fighter", ["Endless survival", "Type words to smash zombies", "Giants appear later"], "zombie")]
+    def __init__(s, app):
+        super().__init__(app); s.t = 0.0; s.sel = 0
+        s.items = [(TypingTest, "Typing Test", ["Words, sentences, paragraphs", "5 levels with timers", "WPM, accuracy and graph"], "test"),
+            (Race, "Typing Race", ["Race 4 rivals, 4 difficulties", "Faster typing = faster car", "Cycle to Rocket Ship"], "race"), (Zombies, "Zombie Fighter", ["Endless survival", "Type words to smash zombies", "Giants appear later"], "zombie")]
 
     def rect(s, i): return pygame.Rect(60 + i * 400, 180, 360, 400)
     def key(s, e):
         if e.key in (pygame.K_1, pygame.K_2, pygame.K_3): s.app.go(s.items[e.key - pygame.K_1][0])
+        elif e.key == pygame.K_LEFT: s.sel = (s.sel - 1) % 3
+        elif e.key == pygame.K_RIGHT: s.sel = (s.sel + 1) % 3
+        elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER): s.app.go(s.items[s.sel][0])
         elif e.key == pygame.K_ESCAPE: s.app.running = False
 
     def click(s, e):
@@ -333,8 +338,11 @@ class Menu(Scene):
 
     def draw(s):
         S.fill(C["bg"]); txt("TYPING ARENA", 70, C["accent"], (W // 2, 70), "center"); txt("Three games. One goal: type faster.", 24, C["dim"], (W // 2, 128), "center")
+        mp = to_canvas(pygame.mouse.get_pos())
         for i, (cls, name, lines, k) in enumerate(s.items):
-            r = s.rect(i); hot = r.collidepoint(to_canvas(pygame.mouse.get_pos())); box(r.move(0, -8 if hot else 0), C["panel"]); r = r.move(0, -8 if hot else 0); cx = r.centerx
+            r = s.rect(i)
+            if r.collidepoint(mp): s.sel = i
+            hot = (i == s.sel); box(r.move(0, -8 if hot else 0), C["panel"]); r = r.move(0, -8 if hot else 0); cx = r.centerx
             if i == 0:
                 for j, ch in enumerate("ASDF"): kr = pygame.Rect(cx - 104 + j * 54, r.y + 40, 48, 48); lit = int(s.t * 2) % 4 == j; box(kr, C["accent"] if lit else C["bg"], 8); txt(ch, 24, ink(C["accent"] if lit else C["bg"]), kr.center, "center")
                 txt("the quick brown", 24, GOOD, (cx - 125, r.y + 110), mono=True); txt("fox", 24, BAD, (cx + 85, r.y + 110), mono=True)
@@ -343,11 +351,10 @@ class Menu(Scene):
             txt(f"{i + 1}. {name}", 32, C["text"], (cx, r.y + 215), "center")
             for j, l in enumerate(lines): txt(l, 18, C["dim"], (cx, r.y + 262 + j * 25), "center")
             b = s.app.save["best"][k]; txt(f"Best: {b} WPM" if i < 2 else f"High score: {b}", 20, C["accent"], (cx, r.bottom - 40), "center")
-        txt("Click a game or press 1 / 2 / 3", 18, C["dim"], (W // 2, 625), "center")
-        s.button((30, H - 64, 150, 42), "Settings", lambda: s.app.go(Settings), False, 18)  # [NEW]
+        txt("Click a game, use Left/Right + Enter, or press 1 / 2 / 3", 18, C["dim"], (W // 2, 625), "center")
+        s.button((30, H - 64, 150, 42), "Settings", lambda: s.app.go(Settings), False, 18)
         s.button((195, H - 64, 270, 42), f"Player: {s.app.data['current']}", lambda: s.app.go(Profiles), False, 18)
         s.button((W - 180, H - 64, 150, 42), "Quit", lambda: setattr(s.app, "running", False), False, 18)
-
 
 class TypingTest(Scene):
     themes = property(lambda s: s.state != "play")
