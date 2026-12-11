@@ -674,16 +674,37 @@ class Zombies(Scene):
         return random.choice(pool)
 
     def do_spawn(s):
-        # hi = max word length, grows by 1 every 25 seconds (cap 9)
-        # big = giant zombie, only after 6 kills, chance grows with kills (max 35%)
-        hi = min(9, 4 + int(s.time // 25)); big = s.kills >= 6 and random.random() < min(.35, .08 + s.kills * .01)
-        # Giant has 3 to 6 long words, a normal zombie has 1 word
-        ws = [s.word(5, 10) for _ in range(random.randint(3, min(6, 3 + s.kills // 15)))] if big else [s.word(3, hi)]
-        # x = starts off-screen on the right, words = list of words, wi = current word index,
-        # i = letters typed so far, hp/mx = words left / total words, sc = size (giant 1.6),
-        # spd = walking speed (grows with time, giants slower), cd = attack cooldown,
-        # sw = lunge animation, ph = random animation phase
-        s.z.append(dict(x=W + 60, words=ws, wi=0, i=0, hp=len(ws), mx=len(ws), sc=1.6 if big else 1.0, spd=(38 + min(60, s.time * .6)) * (.55 if big else 1), cd=0.0, sw=0.0, ph=random.random() * 6))
+    hi = min(9, 4 + int(s.time // 25))
+    is_boss = s.kills >= 10 and s.kills % 10 == 0 and not any(z.get("boss") for z in s.z)
+    big = not is_boss and s.kills >= 6 and random.random() < min(0.35, 0.08 + s.kills * 0.01)
+
+    if is_boss:
+        ws = [s.word(6, 10) for _ in range(5)]
+        sc = 2.0
+        spd = 24.0
+    elif big:
+        ws = [s.word(5, 10) for _ in range(random.randint(3, min(6, 3 + s.kills // 15)))]
+        sc = 1.6
+        spd = (38 + min(60, s.time * 0.6)) * 0.55
+    else:
+        ws = [s.word(3, hi)]
+        sc = 1.0
+        spd = 38 + min(60, s.time * 0.6)
+
+    s.z.append(dict(
+        x=W + 60,
+        words=ws,
+        wi=0,
+        i=0,
+        hp=len(ws),
+        mx=len(ws),
+        sc=sc,
+        spd=spd,
+        cd=0.0,
+        sw=0.0,
+        ph=random.random() * 6,
+        boss=is_boss,
+    ))
 
     def blood_at(s, x, y, n, big=1.0):
         # Make n blood particles at (x, y) flying upward in random directions.
