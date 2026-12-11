@@ -188,6 +188,8 @@ def ink(c):
     if brightness > 150:
         return (15, 15, 20)     # dark text on light background
     return (255, 255, 255)      # white text on dark background
+
+
 def graph(r, pts, errs, maxx):
     box(r, C["panel"]); top = max(20, max([p[1] for p in pts] or [0])) * 1.15
     x0, y0, gw, gh = r.x + 55, r.bottom - 32, r.w - 80, r.h - 60
@@ -372,6 +374,7 @@ def figure(x, y, t, d=1, sc=1.0, atk=0.0, kind=0, zombie=False):
             max(2, int(2.5 * sc))
         )
 
+
 # ------------------------------------------------------------------ scenes
 class Scene:
     themes = True
@@ -398,6 +401,7 @@ class Scene:
     def key(s, e): pass
     def update(s, dt): pass
     def draw(s): pass
+
 
 # ------------------------------------------------------------------ 3D menu renderer
 def proj3d(x, y, z, fov=520, dist=6.5):
@@ -432,9 +436,10 @@ PYR_E = [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (2, 3), (3, 4), (4, 1)]
 OCT_V = [(0, 1.35, 0), (0, -1.35, 0), (-1.1, 0, 0), (1.1, 0, 0), (0, 0, -1.1), (0, 0, 1.1)]
 OCT_E = [(0, 2), (0, 3), (0, 4), (0, 5), (1, 2), (1, 3), (1, 4), (1, 5), (2, 4), (4, 3), (3, 5), (5, 2)]
 
+
 class Menu(Scene):
     def __init__(s, app):
-        super().__init__(app); s.t = 0.0; s.sel = 0
+        super().__init__(app); s.t = 0.0; s.sel = 0; s.last_mouse = None
         s.items = [
             (TypingTest, "Typing Test", ["Words, sentences, paragraphs", "5 levels with timers", "WPM, accuracy and graph"], "test"),
             (Race, "Typing Race", ["Race 4 rivals, 4 difficulties", "Faster typing = faster car", "Cycle to Rocket Ship"], "race"),
@@ -483,11 +488,12 @@ class Menu(Scene):
         txt("TYPING ARENA", 70, C["accent"], (W // 2, 65), "center")
         txt("Three games. One goal: type faster.", 24, C["dim"], (W // 2, 122), "center")
         mp = to_canvas(pygame.mouse.get_pos())
+        mouse_moved, s.last_mouse = mp != s.last_mouse, mp
         meshes = [(CUBE_V, CUBE_E), (PYR_V, PYR_E), (OCT_V, OCT_E)]
 
         for i, (cls, name, lines, k) in enumerate(s.items):
             r = s.rect(i)
-            if r.collidepoint(mp): s.sel = i
+            if mouse_moved and r.collidepoint(mp): s.sel = i
             hot = (i == s.sel)
             r = r.move(0, -10 if hot else 0)
             cx = r.centerx
@@ -513,6 +519,8 @@ class Menu(Scene):
         s.button((30, H - 64, 150, 42), "Settings", lambda: s.app.go(Settings), False, 18)
         s.button((195, H - 64, 270, 42), f"Player: {s.app.data['current']}", lambda: s.app.go(Profiles), False, 18)
         s.button((W - 180, H - 64, 150, 42), "Quit", lambda: setattr(s.app, "running", False), False, 18)
+
+
 class TypingTest(Scene):
     themes = property(lambda s: s.state != "play")
     GOAL, INFO = [15, 25, 35, 45, 60], ["Simple lowercase text", "Capitals and full stops", "Longer words", "Numbers appear", "Long, mixed, punctuated text"]
@@ -674,37 +682,37 @@ class Zombies(Scene):
         return random.choice(pool)
 
     def do_spawn(s):
-    hi = min(9, 4 + int(s.time // 25))
-    is_boss = s.kills >= 10 and s.kills % 10 == 0 and not any(z.get("boss") for z in s.z)
-    big = not is_boss and s.kills >= 6 and random.random() < min(0.35, 0.08 + s.kills * 0.01)
+        hi = min(9, 4 + int(s.time // 25))
+        is_boss = s.kills >= 10 and s.kills % 10 == 0 and not any(z.get("boss") for z in s.z)
+        big = not is_boss and s.kills >= 6 and random.random() < min(0.35, 0.08 + s.kills * 0.01)
 
-    if is_boss:
-        ws = [s.word(6, 10) for _ in range(5)]
-        sc = 2.0
-        spd = 24.0
-    elif big:
-        ws = [s.word(5, 10) for _ in range(random.randint(3, min(6, 3 + s.kills // 15)))]
-        sc = 1.6
-        spd = (38 + min(60, s.time * 0.6)) * 0.55
-    else:
-        ws = [s.word(3, hi)]
-        sc = 1.0
-        spd = 38 + min(60, s.time * 0.6)
+        if is_boss:
+            ws = [s.word(6, 10) for _ in range(5)]
+            sc = 2.0
+            spd = 24.0
+        elif big:
+            ws = [s.word(5, 10) for _ in range(random.randint(3, min(6, 3 + s.kills // 15)))]
+            sc = 1.6
+            spd = (38 + min(60, s.time * 0.6)) * 0.55
+        else:
+            ws = [s.word(3, hi)]
+            sc = 1.0
+            spd = 38 + min(60, s.time * 0.6)
 
-    s.z.append(dict(
-        x=W + 60,
-        words=ws,
-        wi=0,
-        i=0,
-        hp=len(ws),
-        mx=len(ws),
-        sc=sc,
-        spd=spd,
-        cd=0.0,
-        sw=0.0,
-        ph=random.random() * 6,
-        boss=is_boss,
-    ))
+        s.z.append(dict(
+            x=W + 60,
+            words=ws,
+            wi=0,
+            i=0,
+            hp=len(ws),
+            mx=len(ws),
+            sc=sc,
+            spd=spd,
+            cd=0.0,
+            sw=0.0,
+            ph=random.random() * 6,
+            boss=is_boss,
+        ))
 
     def blood_at(s, x, y, n, big=1.0):
         # Make n blood particles at (x, y) flying upward in random directions.
@@ -808,7 +816,7 @@ class Zombies(Scene):
 
 # ------------------------------------------------------------------ [NEW] settings
 class Settings(Scene):
-    themes = False  # this screen has its own theme buttons t
+    themes = False  # this screen has its own theme buttons
 
     def __init__(self, app): super().__init__(app); self.confirm = False  # True while asking "Reset progress?"
 
