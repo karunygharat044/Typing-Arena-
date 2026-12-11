@@ -276,16 +276,101 @@ def vehicle(tier, col, t=0.0):
 
 
 def figure(x, y, t, d=1, sc=1.0, atk=0.0, kind=0, zombie=False):
-    col = (110, 190, 110) if zombie else C["text"]; w = max(2, int(4 * sc)); L = lambda a, b: pygame.draw.line(S, col, a, b, w)
-    sw, ext = math.sin(t) * 12 * sc, (math.sin(math.pi * atk) if atk > 0 else 0)
-    hip = (x, y - 30 * sc); sh = (x + d * 2 * sc, hip[1] - 28 * sc); f1, f2 = (x + d * sw, y), (x - d * sw, y)
-    if kind == 1 and ext: f1 = (x + d * (10 + 34 * ext) * sc, y - 16 * sc * ext)
-    L(hip, f1); L(hip, f2); L(hip, sh)
-    if zombie: a, b = (sh[0] + d * 26 * sc, sh[1] + (4 + ext * 12 + math.sin(t * 2) * 3) * sc), (sh[0] + d * 22 * sc, sh[1] + (10 + ext * 10) * sc)
-    else: a, b = (sh[0] + d * (10 + (32 * ext if kind == 0 else 0)) * sc, sh[1] + (14 - 10 * ext) * sc), (sh[0] - d * 10 * sc, sh[1] + 14 * sc + math.sin(t + 3) * 4 * sc)
-    L(sh, a); L(sh, b); hc = (sh[0] + d * 3 * sc, sh[1] - 11 * sc); pygame.draw.circle(S, col, hc, int(10 * sc))
-    if zombie: pygame.draw.circle(S, (200, 30, 30), (hc[0] - d * 4 * sc, hc[1] - 2 * sc), max(2, int(2.5 * sc)))
+    """
+    Draw the player or a zombie stick figure.
 
+    x, y      : Position of the figure
+    t         : Animation time
+    d         : Direction (1 or -1)
+    sc        : Figure size
+    atk       : Attack animation progress
+    kind      : Attack type
+    zombie    : True for zombie, False for player
+    """
+
+    # Select the figure colour.
+    if zombie:
+        col = (110, 190, 110)
+    else:
+        col = C["text"]
+
+    # Calculate line thickness.
+    w = max(2, int(4 * sc))
+
+    # Helper function to draw body parts.
+    def draw_line(start, end):
+        pygame.draw.line(S, col, start, end, w)
+
+    # Calculate walking and attack animation.
+    sw = math.sin(t) * 12 * sc
+    if atk > 0:
+        ext = math.sin(math.pi * atk)
+    else:
+        ext = 0
+
+    # Calculate hip and shoulder positions.
+    hip = (x, y - 30 * sc)
+    sh = (x + d * 2 * sc, hip[1] - 28 * sc)
+
+    # Calculate leg positions.
+    f1 = (x + d * sw, y)
+    f2 = (x - d * sw, y)
+
+    # Apply kick animation when required.
+    if kind == 1 and ext:
+        f1 = (
+            x + d * (10 + 34 * ext) * sc,
+            y - 16 * sc * ext
+        )
+
+    # Draw legs and body.
+    draw_line(hip, f1)
+    draw_line(hip, f2)
+    draw_line(hip, sh)
+
+    # Calculate arm positions.
+    if zombie:
+        a = (
+            sh[0] + d * 26 * sc,
+            sh[1] + (4 + ext * 12 + math.sin(t * 2) * 3) * sc
+        )
+        b = (
+            sh[0] + d * 22 * sc,
+            sh[1] + (10 + ext * 10) * sc
+        )
+    else:
+        a = (
+            sh[0] + d * (10 + (32 * ext if kind == 0 else 0)) * sc,
+            sh[1] + (14 - 10 * ext) * sc
+        )
+        b = (
+            sh[0] - d * 10 * sc,
+            sh[1] + 14 * sc + math.sin(t + 3) * 4 * sc
+        )
+
+    # Draw both arms.
+    draw_line(sh, a)
+    draw_line(sh, b)
+
+    # Calculate and draw the head.
+    hc = (
+        sh[0] + d * 3 * sc,
+        sh[1] - 11 * sc
+    )
+    pygame.draw.circle(S, col, hc, int(10 * sc))
+
+    # Add a red eye to the zombie.
+    if zombie:
+        eye_position = (
+            hc[0] - d * 4 * sc,
+            hc[1] - 2 * sc
+        )
+        pygame.draw.circle(
+            S,
+            (200, 30, 30),
+            eye_position,
+            max(2, int(2.5 * sc))
+        )
 
 # ------------------------------------------------------------------ scenes
 class Scene:
