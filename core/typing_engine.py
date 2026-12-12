@@ -85,13 +85,23 @@ def make_text(cat, lvl, minlen):
 
 
 class Typer:
-    def __init__(s, text):
+    def __init__(s, text, strict=False):
         s.text = text
+        s.strict = strict
         s.i = 0
         s.ok = [None] * len(text)
         s.keys = 0
         s.good = 0
+        s.first = None
         s.recent = deque()
+
+    @property
+    def t(s):
+        return s.text
+
+    @property
+    def pos(s):
+        return s.i
 
     @property
     def done(s):
@@ -109,16 +119,24 @@ class Typer:
             s.recent.popleft()
         return len(s.recent) / 5 * 15
 
+    def rolling(s, now):
+        return s.live_wpm(now)
+
     def type(s, ch, now=0.0):
         if s.done:
             return None
+        if s.first is None:
+            s.first = now
         s.keys += 1
         right = ch == s.text[s.i]
-        s.ok[s.i] = right
-        s.i += 1
         if right:
+            s.ok[s.i] = True
+            s.i += 1
             s.good += 1
             s.recent.append(now)
+        elif not s.strict:
+            s.ok[s.i] = False
+            s.i += 1
         return right
 
     def back(s):
@@ -140,12 +158,14 @@ def wrap(text, cols):
     return lines
 
 
-def text_block(ty, rect, size=32):
+def text_block(ty, rect, size=32, max_lines=None):
     S = get_surface()
     f = font(size, True)
     cw, lh = f.size("M")[0], f.get_linesize() + 6
     cols = max(10, rect.w // cw)
     vis = max(1, rect.h // lh)
+    if max_lines is not None:
+        vis = min(vis, max_lines)
     lines = wrap(ty.text, cols)
     cur = next((k for k, (a, b) in enumerate(lines) if a <= ty.i < b), max(0, len(lines) - 1))
     top = max(0, min(cur - vis // 2, len(lines) - vis))
