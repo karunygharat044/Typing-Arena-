@@ -100,48 +100,57 @@ class TypingTest(Scene):
         S.fill(C["bg"])
         s.menu_btn()
         if s.state == "setup":
-            # --- Setup screen: three choices and a start button ---
-            txt("Typing Test", 48, C["text"], (W // 2, 60), "center")
-            txt("1. Choose text type", 22, C["dim"], (140, 180))
-            s.pick(140, 215, ["Words", "Sentences", "Paragraphs"], "cat", 190)
-            txt("2. Choose level", 22, C["dim"], (140, 290))
-            # Levels above the unlocked one are shown as "(locked)".
-            s.pick(140, 325, [f"Level {i}" for i in range(1, 6)], "lvl", 130, s.app.save["unlocked"])
-            txt(f"{s.INFO[s.sel['lvl']]}  -  pass: {s.GOAL[s.sel['lvl']]} WPM at 90% accuracy", 18, C["dim"], (140, 380))
-            txt("3. Choose time", 22, C["dim"], (140, 430))
-            s.pick(140, 465, ["30s", "60s", "90s", "120s"], "time", 130)
-            s.button((140, 550, 300, 60), "Start typing (Enter)", s.start, size=24)
-            txt(f"Best: {s.app.save['best']['test']} WPM", 24, C["accent"], (W - 140, 580), "midright")
+            s.draw_setup()
         elif s.state == "play":
-            # --- Play screen: time left, live WPM and accuracy, then the text ---
-            el = 0 if s.t0 is None else s.now - s.t0
-            left = max(0, s.limit - el)
-            for i, (lab, val) in enumerate([("TIME", f"{left:0.0f}s"), ("WPM", f"{s.ty.wpm(el):0.0f}"), ("ACCURACY", f"{s.ty.acc:0.0f}%")]):
-                r = pygame.Rect(240 + i * 290, 70, 260, 100)
-                box(r, C["panel"])
-                txt(lab, 16, C["dim"], (r.centerx, r.y + 18), "center")
-                txt(val, 46, C["accent"], (r.centerx, r.y + 62), "center")
-            # Time bar: an empty track with a filled part that shrinks as time runs out.
-            box((140, 200, W - 280, 8), C["panel"], 4)
-            box((140, 200, (W - 280) * left / s.limit, 8), C["accent"], 4)
-            # The text box (green = correct, red = wrong).
-            box((100, 240, W - 200, 250), C["panel"], 16)
-            text_block(s.ty, pygame.Rect(130, 270, W - 260, 200), 32)
-            txt("Green = correct, red = wrong. Backspace fixes mistakes. Timer starts on your first key." if s.t0 is None else "Esc = quit to menu", 18, C["dim"], (W // 2, 540), "center")
+            s.draw_play()
         else:
-            # --- Result screen: pass or fail message, four stat cards, graph, buttons ---
-            r_, ok = s.res, s.cleared
-            txt("Level cleared!" if ok else "Keep practising!", 46, GOOD if ok else C["accent"], (W // 2, 80), "center")
-            txt(f"Goal: {s.GOAL[s.lvl - 1]} WPM at 90% accuracy", 20, C["dim"], (W // 2, 125), "center")
-            for i, (lab, val) in enumerate([("WPM", f"{r_['wpm']:0.0f}"), ("ACCURACY", f"{r_['acc']:0.0f}%"), ("CORRECT CHARS", r_["good"]), ("ERRORS", r_["bad"])]):
-                c = pygame.Rect(90 + i * 285, 160, 260, 90)
-                box(c, C["panel"])
-                txt(lab, 15, C["dim"], (c.centerx, c.y + 18), "center")
-                txt(val, 40, C["accent"], (c.centerx, c.y + 56), "center")
-            graph(pygame.Rect(90, 270, W - 180, 300), s.pts, s.errs, max(1, r_["el"]))
-            txt("red dots = mistakes", 15, BAD, (W - 110, 285), "topright")
-            s.button((90, 610, 220, 56), "Try again", s.start)
-            s.button((340, 610, 220, 56), "Setup", lambda: setattr(s, "state", "setup"), False)
-            # "Next level" only appears after clearing a level below 5.
-            if ok and s.lvl < 5:
-                s.button((590, 610, 220, 56), "Next level", lambda: (s.sel.__setitem__("lvl", s.lvl), s.start()))
+            s.draw_result()
+
+    def draw_setup(s):
+        # Setup screen: three choices and a start button.
+        txt("Typing Test", 48, C["text"], (W // 2, 60), "center")
+        txt("1. Choose text type", 22, C["dim"], (140, 180))
+        s.pick(140, 215, ["Words", "Sentences", "Paragraphs"], "cat", 190)
+        txt("2. Choose level", 22, C["dim"], (140, 290))
+        # Levels above the unlocked one are shown as "(locked)".
+        s.pick(140, 325, [f"Level {i}" for i in range(1, 6)], "lvl", 130, s.app.save["unlocked"])
+        txt(f"{s.INFO[s.sel['lvl']]}  -  pass: {s.GOAL[s.sel['lvl']]} WPM at 90% accuracy", 18, C["dim"], (140, 380))
+        txt("3. Choose time", 22, C["dim"], (140, 430))
+        s.pick(140, 465, ["30s", "60s", "90s", "120s"], "time", 130)
+        s.button((140, 550, 300, 60), "Start typing (Enter)", s.start, size=24)
+        txt(f"Best: {s.app.save['best']['test']} WPM", 24, C["accent"], (W - 140, 580), "midright")
+
+    def draw_play(s):
+        # Play screen: time left, live WPM and accuracy, then the text.
+        el = 0 if s.t0 is None else s.now - s.t0
+        left = max(0, s.limit - el)
+        for i, (lab, val) in enumerate([("TIME", f"{left:0.0f}s"), ("WPM", f"{s.ty.wpm(el):0.0f}"), ("ACCURACY", f"{s.ty.acc:0.0f}%")]):
+            r = pygame.Rect(240 + i * 290, 70, 260, 100)
+            box(r, C["panel"])
+            txt(lab, 16, C["dim"], (r.centerx, r.y + 18), "center")
+            txt(val, 46, C["accent"], (r.centerx, r.y + 62), "center")
+        # Time bar: an empty track with a filled part that shrinks as time runs out.
+        box((140, 200, W - 280, 8), C["panel"], 4)
+        box((140, 200, (W - 280) * left / s.limit, 8), C["accent"], 4)
+        # The text box (green = correct, red = wrong).
+        box((100, 240, W - 200, 250), C["panel"], 16)
+        text_block(s.ty, pygame.Rect(130, 270, W - 260, 200), 32)
+        txt("Green = correct, red = wrong. Backspace fixes mistakes. Timer starts on your first key." if s.t0 is None else "Esc = quit to menu", 18, C["dim"], (W // 2, 540), "center")
+
+    def draw_result(s):
+        # Result screen: pass or fail message, four stat cards, graph, buttons.
+        r_, ok = s.res, s.cleared
+        txt("Level cleared!" if ok else "Keep practising!", 46, GOOD if ok else C["accent"], (W // 2, 80), "center")
+        txt(f"Goal: {s.GOAL[s.lvl - 1]} WPM at 90% accuracy", 20, C["dim"], (W // 2, 125), "center")
+        for i, (lab, val) in enumerate([("WPM", f"{r_['wpm']:0.0f}"), ("ACCURACY", f"{r_['acc']:0.0f}%"), ("CORRECT CHARS", r_["good"]), ("ERRORS", r_["bad"])]):
+            c = pygame.Rect(90 + i * 285, 160, 260, 90)
+            box(c, C["panel"])
+            txt(lab, 15, C["dim"], (c.centerx, c.y + 18), "center")
+            txt(val, 40, C["accent"], (c.centerx, c.y + 56), "center")
+        graph(pygame.Rect(90, 270, W - 180, 300), s.pts, s.errs, max(1, r_["el"]))
+        txt("red dots = mistakes", 15, BAD, (W - 110, 285), "topright")
+        s.button((90, 610, 220, 56), "Try again", s.start)
+        s.button((340, 610, 220, 56), "Setup", lambda: setattr(s, "state", "setup"), False)
+        # "Next level" only appears after clearing a level below 5.
+        if ok and s.lvl < 5:
+            s.button((590, 610, 220, 56), "Next level", lambda: (s.sel.__setitem__("lvl", s.lvl), s.start()))
