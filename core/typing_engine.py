@@ -34,6 +34,31 @@ PARA = ["The library was silent except for the soft turning of pages. Outside, t
         "correcting mistakes costs far more time than careful typing ever will. Over weeks, the fingers simply learn the map."]
 
 
+# Limits for the "Custom" text option of the Typing Test.
+MIN_CUSTOM_LEN = 20
+MAX_CUSTOM_LEN = 500
+
+# Fancy characters (often found in pasted text) and the plain keyboard ones that replace them.
+_CHAR_FIXES = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+               "\u2013": "-", "\u2014": "-", "\u2026": "..."}
+
+
+def clean_custom_text(raw):
+    """Make text typed or pasted by the player ready for the typing test.
+
+    - newlines, tabs and repeated spaces become single spaces
+    - fancy quotes and dashes become plain keyboard characters
+    - characters that cannot be typed on a normal keyboard are removed
+    - the result is cut to MAX_CUSTOM_LEN characters
+    """
+    text = " ".join(str(raw).split())
+    for fancy, plain in _CHAR_FIXES.items():
+        text = text.replace(fancy, plain)
+    text = "".join(c for c in text if c.isascii() and c.isprintable())
+    text = " ".join(text.split())
+    return text[:MAX_CUSTOM_LEN].rstrip()
+
+
 def make_text(cat, lvl, minlen):
     pool = [w for w in WORDS if len(w) <= 3 + 2 * lvl and (lvl < 3 or len(w) > 3)]
     out, n = [], 0
