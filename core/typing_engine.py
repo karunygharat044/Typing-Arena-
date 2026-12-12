@@ -145,35 +145,149 @@ class Typer:
             s.ok[s.i] = None
 
 
+
+# Break a long sentence into smaller lines that fit the screen.
 def wrap(text, cols):
-    lines, i, n = [], 0, len(text)
+
+    # Store the starting and ending positions of each line.
+    lines = []
+
+    # i = where the current line starts.
+    # n = total number of characters in the text.
+    i = 0
+    n = len(text)
+
+    # Keep making lines until the entire text is covered.
     while i < n:
+
+        # Initially, make the line as long as the screen allows.
         j = min(n, i + cols)
+
+        # If we are not at the end of the text,
+        # try to break the line at a space.
         if j < n:
-            sp = text.rfind(" ", i, j + 1)
-            if sp > i:
-                j = sp + 1
+            space_position = text.rfind(" ", i, j + 1)
+
+            # Only break at a space if it is after the line's start.
+            if space_position > i:
+                j = space_position + 1
+
+        # Remember where this line starts and ends.
         lines.append((i, j))
+
+        # Start the next line where this one ended.
         i = j
+
+    # Give the list of line positions back to the game.
     return lines
 
 
+# Draw the typing text on the game screen.
 def text_block(ty, rect, size=32, max_lines=None):
+
+    # Get the game screen and choose the font.
     S = get_surface()
     f = font(size, True)
-    cw, lh = f.size("M")[0], f.get_linesize() + 6
+
+    # Calculate approximate character width and line height.
+    cw = f.size("M")[0]
+    lh = f.get_linesize() + 6
+
+    # Calculate how many characters fit horizontally.
     cols = max(10, rect.w // cw)
+
+    # Calculate how many lines fit vertically.
     vis = max(1, rect.h // lh)
+
+    # Respect the maximum number of visible lines if provided.
     if max_lines is not None:
         vis = min(vis, max_lines)
+
+    # Divide the complete text into smaller lines.
     lines = wrap(ty.text, cols)
-    cur = next((k for k, (a, b) in enumerate(lines) if a <= ty.i < b), max(0, len(lines) - 1))
+
+    # Find which line contains the player's current typing position.
+    cur = next(
+        (
+            k for k, (a, b) in enumerate(lines)
+            if a <= ty.i < b
+        ),
+        max(0, len(lines) - 1)
+    )
+
+    # Decide which lines should be visible on the screen.
     top = max(0, min(cur - vis // 2, len(lines) - vis))
+
+    # --------------------------------------------------
+    # NEW FEATURE: FIND THE CURRENT WORD
+    # --------------------------------------------------
+
+    word_start = ty.i
+    word_end = ty.i
+
+    # Only search for a word if the player hasn't finished the text.
+    if ty.i < len(ty.text):
+
+        # If the cursor is on a space, look for the next word.
+        if ty.text[ty.i].isspace():
+
+            while word_start < len(ty.text) and ty.text[word_start].isspace():
+                word_start += 1
+
+            word_end = word_start
+
+        else:
+
+            # Move backwards until we find the beginning of the word.
+            while word_start > 0 and not ty.text[word_start - 1].isspace():
+                word_start -= 1
+
+            word_end = ty.i
+
+        # Move forwards until we find the end of the word.
+        while word_end < len(ty.text) and not ty.text[word_end].isspace():
+            word_end += 1
+
+    # Create a transparent rectangle for the word highlight.
+    highlight = pygame.Surface((cw, lh - 4), pygame.SRCALPHA)
+
+    # Use the current theme's accent colour with low transparency.
+    highlight.fill((*C["accent"], 55))
+
+    # --------------------------------------------------
+    # DRAW THE VISIBLE TEXT
+    # --------------------------------------------------
+
     for row, (a, b) in enumerate(lines[top:top + vis]):
+
+        # Calculate the vertical position of this line.
         y = rect.y + row * lh
+
+        # Go through each character in this line.
         for k in range(a, b):
+
+            # Calculate the horizontal position of this character.
             x = rect.x + (k - a) * cw
+
+            # NEW: Draw the highlight behind the current word.
+            if word_start <= k < word_end:
+                S.blit(highlight, (x, y + 2))
+
+            # Keep the original underline below the current character.
             if k == ty.i:
-                pygame.draw.rect(S, C["accent"], (x, y + lh - 7, cw, 3))
-            col = C["dim"] if ty.ok[k] is None else (GOOD if ty.ok[k] else BAD)
+                pygame.draw.rect(
+                    S,
+                    C["accent"],
+                    (x, y + lh - 7, cw, 3)
+                )
+
+            # Keep the original character colours.
+            if ty.ok[k] is None:
+                col = C["dim"]
+            elif ty.ok[k]:
+                col = GOOD
+            else:
+                col = BAD
+
+            # Draw the actual character on top of the background.
             S.blit(f.render(ty.text[k], True, col), (x, y))
