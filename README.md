@@ -1,2 +1,48 @@
-# Typing-Arena 
-Typing Arena  Typing Arena is a desktop typing-practice game written in Python with pygame. It bundles three games in one app and teaches typing speed and accuracy through play instead of drills. The code is also split into four weekly parts, so it works as a guided 4-week team project for first-year programming students.  The three games  1. Typing Test  Choose the text type (words, sentences or paragraphs), one of 5 difficulty levels and a time limit (30 to 120 seconds). Correct characters turn green and mistakes turn red. Backspace corrects errors. Shows live WPM, accuracy and time, and ends with a results screen that has a WPM-over-time graph and red dots for mistakes. Reaching the WPM goal with 90% accuracy unlocks the next level.  2. Typing Race  Race against 4 AI rivals on 4 difficulty settings, from Beginner to Extreme. Your speed drives your vehicle, and it upgrades as your WPM grows: Cycle, Scooter, Motorbike, Rickshaw, Car, Super Car, Formula 1 and Rocket Ship. A wrong key doesn't advance you, so accuracy matters as much as speed.  3. Zombie Fighter  An endless survival game where a stickman fights approaching zombies. Type the word above a zombie to defeat it. Wrong keys cost health. Giant zombies carry several words, combos multiply the score, and difficulty rises over time. Features 6 colour themes (Ocean, Sunset, Forest, Violet, Crimson, Paper), switchable with one click Saved best scores, unlocked levels and theme preference All graphics drawn in code, with no image or sound files needed Runs on Windows, macOS and Linux Tech stack  Python 3.9+ and pygame. The game also uses only the standard library (json, random, math, collections, pathlib).  Getting started bash git clone <repo-url> cd typing-arena pip install -r requirements.txt python assemble.py --run  Press Esc at any time to return to the menu.  Learning goals (as a student project) Week	Part	Students learn 1	Core logic: text generation, WPM and accuracy engine	Functions, classes, strings, unit testing, Git 2	UI framework and Typing Test	Game loop, inheritance, state machines, events, JSON save 3	Zombie Fighter	Lists of objects, timers, difficulty scaling, animation 4	Typing Race, polish and presentation	Simple AI, thresholds, refactoring, documentation  Each week ends with a runnable milestone. python assemble.py N --run shows the game as it stands at the end of week N.  Project structure  week1_core.py to week4_typing_race.py are the four parts, assemble.py joins them into the full game, and demo_week1.py and test_week1.py support Week 1. See README.md for details.  Possible extensions  Sound effects, a pause menu, custom text lessons, a finger/keyboard guide, per-key error statistics, a score history, colour-blind-friendly feedback, and a rewrite of the compressed code into readable, modular PEP 8 style.  License  MIT
+# Typing Arena
+
+A 3-in-1 arcade typing game built with Python and Pygame, organized into modular `core/` and `games/` packages with dynamic window resizing and fullscreen support.
+
+## Game Modes
+1. **Typing Test** — Practice words, sentences, or paragraphs across 5 unlockable levels with custom timers, live WPM, accuracy tracking, and a post-run performance graph.
+2. **Typing Race** — Race against 4 AI rivals across 4 difficulty tiers. Your vehicle dynamically upgrades from a **Cycle** to a **Rocket Ship** as your WPM increases.
+3. **Zombie Fighter** — Endless survival mode where typing words defeats incoming zombies, including multi-word Giants and Boss waves.
+
+## Features
+- **Modular Architecture** (`core/` engine & `games/` scenes)
+- **Responsive Display** — 16:9 aspect-ratio window resizing and `F11` fullscreen toggle
+- **6 Color Themes** — Ocean, Sunset, Forest, Violet, Crimson, and Paper
+- **Multi-Player Profiles & Save System** — Local JSON persistence (`~/.typing_arena.json`) for high scores and unlocked levels
+- **Procedural Audio** — Built-in synthesized sound effects with no external audio files required
+
+## Project Structure
+```text
+Typing-Arena-/
+├── main.py                  # Entry point, 3D animated menu, settings, and player profiles
+├── core/
+│   ├── config.py            # Constants, color themes, and theme manager
+│   ├── display.py           # Virtual 1280x720 canvas, scaling, fonts, and UI drawing helpers
+│   ├── audio_save.py        # Synthesized sound effects and JSON profile persistence
+│   ├── typing_engine.py     # Word/sentence generators and WPM/accuracy tracking
+│   └── scene.py             # Base scene class and UI button controls
+└── games/
+    ├── typing_test.py       # Timed Typing Test mode
+    ├── typing_race.py       # Typing Race mode and vehicle upgrades
+    └── zombie_fighter.py    # Zombie Fighter survival mode
+```
+
+## How to Run
+1. Install Pygame:
+   ```bash
+   pip install pygame
+   ```
+2. Run the game from the root folder:
+   ```bash
+   python main.py
+   ```
+
+## Controls
+- **Type** — Match displayed letters/words
+- **Backspace** — Fix mistakes (Typing Test mode)
+- **Arrow Keys / 1, 2, 3 / Mouse** — Navigate menus
+- **F11** — Toggle fullscreen
+- **Esc** — Return to main menu
