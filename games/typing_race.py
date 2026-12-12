@@ -5,10 +5,31 @@ from core.display import get_surface, txt, box
 from core.scene import Scene
 from core.typing_engine import Typer, make_text, text_block
 
+# Minimum typing speed (WPM) needed to unlock each vehicle.
 TH = [0, 15, 25, 35, 45, 60, 80, 100]
-VNAMES = ["Cycle", "Scooter", "Motorbike", "Rickshaw", "Car", "Super Car", "Formula 1", "Rocket Ship"]
-tier_of = lambda w: max(i for i, t in enumerate(TH) if w >= t)
 
+# Vehicle names arranged in the same order as the thresholds.
+VNAMES = [
+    "Cycle",
+    "Scooter",
+    "Motorbike",
+    "Rickshaw",
+    "Car",
+    "Super Car",
+    "Formula 1",
+    "Rocket Ship"
+]
+
+# Find the highest vehicle tier unlocked by the player's WPM.
+def tier_of(wpm):
+    tier = 0
+
+    for i, threshold in enumerate(TH):
+        if wpm >= threshold:
+            tier = i
+
+    return tier
+   # Refactor vehicle drawing into separate tier functions
 
 def vehicle(tier, col, t=0.0):
     s = pygame.Surface((140, 90), pygame.SRCALPHA)
