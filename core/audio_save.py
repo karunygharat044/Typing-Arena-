@@ -29,7 +29,7 @@ class Sound:
 
 
 def default_profile():
-    return {"theme": "Ocean", "sound": True, "unlocked": 1, "best": {"test": 0, "race": 0, "zombie": 0}}
+    return {"theme": "Arcade Cabinet", "sound": True, "unlocked": 1, "best": {"test": 0, "race": 0, "zombie": 0}}
 
 
 def clean_profile(raw):
